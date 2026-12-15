@@ -1,0 +1,21 @@
+:root { font-family: Inter, ui-sans-serif, system-ui, sans-serif; color: #f5f1ff; background: #100e16; font-synthesis: none; }
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; min-height: 100vh; background: radial-gradient(ellipse at 18% 20%, #30234a 0, transparent 38%), #100e16; }
+.shell { max-width: 1200px; margin: auto; padding: 28px; }
+header { display: flex; align-items: center; gap: 12px; letter-spacing: .12em; }
+header small { display: block; color: #a9a0b9; font-size: 11px; letter-spacing: .02em; margin-top: 3px; }
+.mark { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 14px; background: linear-gradient(135deg,#a88aff,#6847a8); font-weight: 900; }
+.hero { min-height: 78vh; display: grid; grid-template-columns: 1.1fr .9fr; align-items: center; gap: 42px; }
+.scene { height: min(65vh,560px); min-height: 360px; border: 1px solid #ffffff18; border-radius: 32px; background: linear-gradient(145deg,#292139,#171420); overflow: hidden; box-shadow: 0 30px 100px #0007; }
+.panel { max-width: 470px; }
+.eyebrow { color: #b69aff; font-size: 11px; letter-spacing: .2em; font-weight: 800; }
+h1 { font-size: clamp(36px,5vw,58px); line-height: 1.04; letter-spacing: -.05em; }
+h1 em { color: #b89aff; font-style: normal; }
+.speech { border: 1px solid #ffffff20; background: #ffffff09; border-radius: 18px; padding: 16px; color: #e0d8ee; }
+label { display: block; color: #aaa1b8; font-size: 12px; margin: 22px 0 8px; }
+input { width: 100%; padding: 14px 15px; border-radius: 12px; border: 1px solid #ffffff22; color: white; background: #ffffff0b; outline: none; }
+button { margin-top: 12px; border: 0; border-radius: 12px; padding: 14px 18px; background: #a98aff; color: #1a1424; font-weight: 800; cursor: pointer; }
+.chat { display: flex; gap: 8px; margin-top: 12px; }
+.chat button { margin: 0; white-space: nowrap; }
+.notice { display: block; color: #827a8e; margin-top: 20px; }
+@media (max-width: 760px) { .shell { padding: 18px; } .hero { grid-template-columns: 1fr; gap: 24px; padding: 28px 0; } .scene { height: 42vh; min-height: 280px; } }
