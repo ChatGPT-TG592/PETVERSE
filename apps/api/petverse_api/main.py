@@ -1,47 +1,39 @@
-from uuid import uuid4
+from contextlib import asynccontextmanager
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
-from fastapi import FastAPI, HTTPException
-
-from petverse_api.dialogue import pet_reply
-from petverse_api.schemas import DialogueRequest, PetCreate
-from petverse_api.simulation import Needs
-
-app = FastAPI(title="PETVERSE API", version="0.1.0")
-
-# Development-only in-memory store. Replace with owner-scoped SQLAlchemy repositories
-# and YunoHost SSO/LDAP authentication before any multi-user deployment.
-PETS: dict[str, dict] = {}
+from petverse_api.config import get_settings
+from petverse_api.database import get_database
+from petverse_api.routes import router as api_router
 
 
-@app.get("/api/v1/health")
-async def health():
-    return {"status": "ok", "service": "petverse-api"}
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    db = get_database()
+    await db.create_all()
+    yield
+    await db.close()
 
 
-@app.post("/api/v1/pets", status_code=201)
-async def create_pet(payload: PetCreate):
-    pet_id = str(uuid4())
-    needs = Needs()
-    pet = {
-        "id": pet_id,
-        "name": payload.name,
-        "species": payload.species.value,
-        "personality": "curious",
-        "mood": "content",
-        **vars(needs),
-    }
-    PETS[pet_id] = pet
-    return pet
+def create_app() -> FastAPI:
+    settings = get_settings()
+    app = FastAPI(title="PETVERSE API", version="0.1.0", lifespan=lifespan)
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins.split(","),
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    app.include_router(api_router)
+
+    @app.get("/")
+    async def root():
+        return {"service": "petverse-api", "version": "0.1.0", "status": "running"}
+
+    return app
 
 
-@app.get("/api/v1/pets")
-async def list_pets():
-    return list(PETS.values())
-
-
-@app.post("/api/v1/pets/{pet_id}/dialogue")
-async def dialogue(pet_id: str, payload: DialogueRequest):
-    pet = PETS.get(pet_id)
-    if not pet:
-        raise HTTPException(status_code=404, detail="Pet not found")
-    return await pet_reply(pet, payload.message)
+app = create_app()

@@ -1,0 +1,42 @@
+#!/bin/bash
+# YunoHost upgrade script for PETVERSE
+
+set -euo pipefail
+
+source /usr/share/yunohost/helpers
+
+ynh_script_progression --message="Upgrading PETVERSE..." --weight=1
+
+# Stop service
+systemctl stop $YNH_APP_INSTANCE_NAME
+
+# Backup current version
+ynh_backup --src_path="/var/www/$YNH_APP_INSTANCE_NAME" --dest_path="backup_before_upgrade"
+
+# Update application code (in production, download new release)
+# For now, assume code is already updated in place
+final_path="/var/www/$YNH_APP_INSTANCE_NAME"
+
+# Update Python dependencies
+pushd "$final_path"
+sudo -u $YNH_APP_INSTANCE_NAME ./venv/bin/pip install --upgrade pip
+sudo -u $YNH_APP_INSTANCE_NAME ./venv/bin/pip install -e "apps/api[dev]"
+
+# Build frontend
+pushd apps/web
+sudo -u $YNH_APP_INSTANCE_NAME npm ci
+sudo -u $YNH_APP_INSTANCE_NAME npm run build
+popd
+
+# Copy built frontend
+cp -r apps/web/dist/* "$final_path/www/"
+chown -R $YNH_APP_INSTANCE_NAME: "$final_path/www"
+
+# Run database migrations
+sudo -u $YNH_APP_INSTANCE_NAME ./venv/bin/alembic -c apps/api/alembic.ini upgrade head
+popd
+
+# Restart service
+systemctl start $YNH_APP_INSTANCE_NAME
+
+ynh_script_progression --message="Upgrade completed!" --last

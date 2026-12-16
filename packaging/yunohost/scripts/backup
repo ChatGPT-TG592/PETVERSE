@@ -1,0 +1,22 @@
+#!/bin/bash
+# YunoHost backup script for PETVERSE
+
+set -euo pipefail
+
+source /usr/share/yunohost/helpers
+
+ynh_script_progression --message="Backing up PETVERSE..." --weight=1
+
+# Backup database
+ynh_psql_dump_db --db_name=$YNH_APP_INSTANCE_NAME > "$YNH_APP_INSTANCE_NAME.sql"
+
+# Backup application files
+ynh_backup --src_path="/var/www/$YNH_APP_INSTANCE_NAME" --dest_path="$YNH_APP_INSTANCE_NAME"
+
+# Backup nginx config
+ynh_backup --src_path="/etc/nginx/conf.d/$domain.d/$YNH_APP_INSTANCE_NAME.conf" --dest_path="nginx.conf"
+
+# Backup systemd service
+ynh_backup --src_path="/etc/systemd/system/$YNH_APP_INSTANCE_NAME.service" --dest_path="systemd.service"
+
+ynh_script_progression --message="Backup completed!" --last

@@ -1,0 +1,34 @@
+#!/bin/bash
+# YunoHost remove script for PETVERSE
+
+set -euo pipefail
+
+source /usr/share/yunohost/helpers
+
+ynh_script_progression --message="Removing PETVERSE..." --weight=1
+
+# Stop and disable service
+systemctl stop $YNH_APP_INSTANCE_NAME || true
+systemctl disable $YNH_APP_INSTANCE_NAME || true
+
+# Remove systemd service file
+rm -f "/etc/systemd/system/$YNH_APP_INSTANCE_NAME.service"
+systemctl daemon-reload
+
+# Remove nginx config
+ynh_remove_nginx_config
+
+# Remove SSO config
+ynh_remove_sso_config
+
+# Remove database
+ynh_psql_drop_db --db_name=$YNH_APP_INSTANCE_NAME
+ynh_psql_drop_user --db_user=$YNH_APP_INSTANCE_NAME
+
+# Remove application files
+rm -rf "/var/www/$YNH_APP_INSTANCE_NAME"
+
+# Remove dedicated user
+ynh_system_user_delete --username=$YNH_APP_INSTANCE_NAME
+
+ynh_script_progression --message="Removal completed!" --last

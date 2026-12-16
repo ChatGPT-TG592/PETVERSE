@@ -1,0 +1,195 @@
+#!/bin/bash
+# YunoHost install script for PETVERSE
+
+set -euo pipefail
+
+# Source YunoHost helpers
+source /usr/share/yunohost/helpers
+
+#=================================================
+# LOAD SETTINGS
+#=================================================
+ynh_script_progression --message="Loading installation settings..." --weight=1
+
+domain=$(ynh_app_setting_get --app=$YNH_APP_INSTANCE_NAME --key=domain)
+path_url=$(ynh_app_setting_get --app=$YNH_APP_INSTANCE_NAME --key=path)
+is_public=$(ynh_app_setting_get --app=$YNH_APP_INSTANCE_NAME --key=is_public)
+secret_key=$(ynh_app_setting_get --app=$YNH_APP_INSTANCE_NAME --key=secret_key)
+database_password=$(ynh_app_setting_get --app=$YNH_APP_INSTANCE_NAME --key=database_password)
+nvidia_api_key=$(ynh_app_setting_get --app=$YNH_APP_INSTANCE_NAME --key=nvidia_api_key)
+
+#=================================================
+# CHECK AND STORE SETTINGS
+#=================================================
+ynh_script_progression --message="Validating settings..." --weight=2
+
+# Generate secret key if not provided
+if [ -z "$secret_key" ]; then
+    secret_key=$(ynh_string_random --length=32)
+    ynh_app_setting_set --app=$YNH_APP_INSTANCE_NAME --key=secret_key --value="$secret_key"
+fi
+
+# Generate database password if not provided
+if [ -z "$database_password" ]; then
+    database_password=$(ynh_string_random --length=24)
+    ynh_app_setting_set --app=$YNH_APP_INSTANCE_NAME --key=database_password --value="$database_password"
+fi
+
+# Store settings
+ynh_app_setting_set --app=$YNH_APP_INSTANCE_NAME --key=domain --value="$domain"
+ynh_app_setting_set --app=$YNH_APP_INSTANCE_NAME --key=path --value="$path_url"
+ynh_app_setting_set --app=$YNH_APP_INSTANCE_NAME --key=is_public --value="$is_public"
+
+#=================================================
+# INSTALL DEPENDENCIES
+#=================================================
+ynh_script_progression --message="Installing dependencies..." --weight=10
+
+ynh_install_app_dependencies python3 python3-venv python3-dev postgresql postgresql-client nginx nodejs npm
+
+#=================================================
+# CREATE DEDICATED USER
+#=================================================
+ynh_script_progression --message="Creating dedicated system user..." --weight=5
+
+ynh_system_user_create --username=$YNH_APP_INSTANCE_NAME --home_dir="/var/www/$YNH_APP_INSTANCE_NAME"
+
+#=================================================
+# SETUP DATABASE
+#=================================================
+ynh_script_progression --message="Setting up PostgreSQL database..." --weight=10
+
+ynh_psql_setup_db --db_user=$YNH_APP_INSTANCE_NAME --db_name=$YNH_APP_INSTANCE_NAME --db_pwd=$database_password
+
+#=================================================
+# DOWNLOAD AND BUILD APPLICATION
+#=================================================
+ynh_script_progression --message="Downloading and building application..." --weight=30
+
+final_path="/var/www/$YNH_APP_INSTANCE_NAME"
+ynh_app_setting_set --app=$YNH_APP_INSTANCE_NAME --key=final_path --value="$final_path"
+
+# Create directory structure
+mkdir -p "$final_path"
+chown -R $YNH_APP_INSTANCE_NAME: "$final_path"
+
+# Clone repository (in production, use a release tarball)
+# For now, we assume the app is already copied to the final_path
+# In a real package, you would download from GitHub releases
+
+# Setup Python virtual environment
+pushd "$final_path"
+sudo -u $YNH_APP_INSTANCE_NAME python3 -m venv venv
+sudo -u $YNH_APP_INSTANCE_NAME ./venv/bin/pip install --upgrade pip
+sudo -u $YNH_APP_INSTANCE_NAME ./venv/bin/pip install -e "apps/api[dev]"
+
+# Build frontend
+pushd apps/web
+sudo -u $YNH_APP_INSTANCE_NAME npm ci
+sudo -u $YNH_APP_INSTANCE_NAME npm run build
+popd
+
+# Copy built frontend to serve location
+mkdir -p "$final_path/www"
+cp -r apps/web/dist/* "$final_path/www/"
+chown -R $YNH_APP_INSTANCE_NAME: "$final_path/www"
+
+popd
+
+#=================================================
+# CONFIGURE APPLICATION
+#=================================================
+ynh_script_progression --message="Configuring application..." --weight=10
+
+# Create .env file
+cat > "$final_path/.env" <<EOF
+APP_ENV=production
+APP_SECRET_KEY=$secret_key
+DATABASE_URL=postgresql+asyncpg://$YNH_APP_INSTANCE_NAME:$database_password@localhost:5432/$YNH_APP_INSTANCE_NAME
+CORS_ORIGINS=https://$domain$path_url
+NVIDIA_API_KEY=$nvidia_api_key
+NVIDIA_BASE_URL=https://integrate.api.nvidia.com/v1
+NVIDIA_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b
+NVIDIA_TIMEOUT_SECONDS=30.0
+NVIDIA_MAX_TOKENS=256
+NVIDIA_TEMPERATURE=0.8
+YUNOHOST_SSO_ENABLED=true
+YUNOHOST_SSO_URL=https://$domain
+YUNOHOST_LDAP_URI=ldap://localhost:389
+YUNOHOST_LDAP_BIND_DN=
+YUNOHOST_LDAP_BIND_PASSWORD=
+YUNOHOST_LDAP_USER_BASE=ou=users,dc=yunohost,dc=org
+EOF
+
+chown $YNH_APP_INSTANCE_NAME: "$final_path/.env"
+chmod 600 "$final_path/.env"
+
+# Run database migrations
+pushd "$final_path"
+sudo -u $YNH_APP_INSTANCE_NAME ./venv/bin/alembic -c apps/api/alembic.ini upgrade head
+popd
+
+#=================================================
+# SETUP SYSTEMD SERVICE
+#=================================================
+ynh_script_progression --message="Setting up systemd service..." --weight=5
+
+cat > "/etc/systemd/system/$YNH_APP_INSTANCE_NAME.service" <<EOF
+[Unit]
+Description=PETVERSE API
+After=network.target postgresql.service
+Requires=postgresql.service
+
+[Service]
+Type=exec
+User=$YNH_APP_INSTANCE_NAME
+Group=$YNH_APP_INSTANCE_NAME
+WorkingDirectory=$final_path
+EnvironmentFile=$final_path/.env
+ExecStart=$final_path/venv/bin/uvicorn petverse_api.main:app --host 127.0.0.1 --port 8000 --workers 2
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+# Security hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=$final_path
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+systemctl daemon-reload
+systemctl enable $YNH_APP_INSTANCE_NAME
+systemctl start $YNH_APP_INSTANCE_NAME
+
+#=================================================
+# CONFIGURE NGINX
+#=================================================
+ynh_script_progression --message="Configuring NGINX..." --weight=5
+
+ynh_add_nginx_config
+
+#=================================================
+# SETUP SSO/LDAP INTEGRATION
+#=================================================
+ynh_script_progression --message="Setting up SSO/LDAP integration..." --weight=5
+
+ynh_add_sso_config
+
+#=================================================
+# FINALIZE
+#=================================================
+ynh_script_progression --message="Finalizing installation..." --weight=2
+
+# Set permissions
+chown -R $YNH_APP_INSTANCE_NAME: "$final_path"
+
+ynh_script_progression --message="Installation completed!" --last

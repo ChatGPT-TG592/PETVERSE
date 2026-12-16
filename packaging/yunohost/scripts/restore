@@ -1,0 +1,27 @@
+#!/bin/bash
+# YunoHost restore script for PETVERSE
+
+set -euo pipefail
+
+source /usr/share/yunohost/helpers
+
+ynh_script_progression --message="Restoring PETVERSE..." --weight=1
+
+# Restore database
+ynh_psql_restore_db --db_name=$YNH_APP_INSTANCE_NAME < "$YNH_APP_INSTANCE_NAME.sql"
+
+# Restore application files
+ynh_restore --src_path="$YNH_APP_INSTANCE_NAME" --dest_path="/var/www/$YNH_APP_INSTANCE_NAME"
+
+# Restore nginx config
+ynh_restore --src_path="nginx.conf" --dest_path="/etc/nginx/conf.d/$domain.d/$YNH_APP_INSTANCE_NAME.conf"
+
+# Restore systemd service
+ynh_restore --src_path="systemd.service" --dest_path="/etc/systemd/system/$YNH_APP_INSTANCE_NAME.service"
+
+# Reload services
+systemctl daemon-reload
+systemctl restart $YNH_APP_INSTANCE_NAME
+ynh_systemctl --service=nginx --action=reload
+
+ynh_script_progression --message="Restore completed!" --last

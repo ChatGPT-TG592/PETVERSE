@@ -1,0 +1,76 @@
+{
+  "name": "petverse",
+  "id": "petverse",
+  "packaging_format": 2.0,
+  "description": {
+    "en": "A virtual pet simulation with 3D creatures and AI-powered conversations",
+    "de": "Eine virtuelle Haustier-Simulation mit 3D-Kreaturen und KI-gestützten Gesprächen"
+  },
+  "version": "0.1.0~ynh1",
+  "license": "MIT",
+  "maintainer": {
+    "name": "Felix Greis",
+    "email": "felix@example.com",
+    "url": "https://github.com/ChatGPT-TG592/PETVERSE"
+  },
+  "requirements": {
+    "disk_space": 512,
+    "ram": 512
+  },
+  "features": {
+    "multi-instance": true,
+    "sso": true,
+    "ldap": true,
+    "backup": true,
+    "restore": true,
+    "upgrade": true
+  },
+  "arguments": {
+    "install": [
+      {
+        "name": "domain",
+        "type": "domain",
+        "required": true,
+        "description": "Domain for the application"
+      },
+      {
+        "name": "path",
+        "type": "path",
+        "required": true,
+        "default": "/petverse",
+        "description": "Installation path"
+      },
+      {
+        "name": "is_public",
+        "type": "boolean",
+        "required": true,
+        "default": false,
+        "description": "Make the app publicly accessible"
+      },
+      {
+        "name": "secret_key",
+        "type": "string",
+        "required": false,
+        "description": "Secret key for JWT tokens (auto-generated if empty)"
+      },
+      {
+        "name": "database_password",
+        "type": "string",
+        "required": false,
+        "description": "PostgreSQL password for petverse user (auto-generated if empty)"
+      },
+      {
+        "name": "nvidia_api_key",
+        "type": "string",
+        "required": false,
+        "description": "NVIDIA NIM API key for AI dialogue (optional)"
+      }
+    ]
+  },
+  "hooks": {
+    "backup": "scripts/backup",
+    "restore": "scripts/restore",
+    "upgrade": "scripts/upgrade",
+    "remove": "scripts/remove"
+  }
+}

@@ -3,6 +3,8 @@ from __future__ import annotations
 import httpx
 
 from petverse_api.config import get_settings
+from petverse_api.species import get_species_data
+from petverse_api.enums import Species
 
 
 SYSTEM_PROMPT = """You are the dialogue voice of a virtual pet in PETVERSE.
@@ -29,6 +31,13 @@ async def generate_pet_dialogue(
     if not settings.nvidia_api_key:
         raise NIMUnavailable("NVIDIA API key is not configured")
 
+    try:
+        species_enum = Species(species)
+        species_data = get_species_data(species_enum)
+        species_context = f"Species: {species_data.display_name_de} ({species_data.description_de[:200]})"
+    except ValueError:
+        species_context = f"Species: {species}"
+
     payload = {
         "model": settings.nvidia_model,
         "messages": [
@@ -36,8 +45,11 @@ async def generate_pet_dialogue(
             {
                 "role": "user",
                 "content": (
-                    f"Pet: {pet_name}\nSpecies: {species}\nPersonality: {personality}\n"
-                    f"Current mood: {mood}\nUser says: {user_message}"
+                    f"Pet: {pet_name}\n"
+                    f"{species_context}\n"
+                    f"Personality: {personality}\n"
+                    f"Current mood: {mood}\n"
+                    f"User says: {user_message}"
                 ),
             },
         ],
@@ -59,3 +71,20 @@ async def generate_pet_dialogue(
     if not text:
         raise NIMUnavailable("NVIDIA returned an empty response")
     return text[:2000], "nvidia_nim", settings.nvidia_model
+
+
+async def generate_fallback_dialogue(
+    *,
+    pet_name: str,
+    species: str,
+    personality: str,
+    mood: str,
+) -> str:
+    """Generate a deterministic fallback dialogue using species data."""
+    try:
+        species_enum = Species(species)
+        species_data = get_species_data(species_enum)
+        template = species_data.custom_data.get("fallback_dialogue", "{name} schaut dich neugierig an. Erzähl mir mehr! 🐾")
+        return template.format(name=pet_name)
+    except ValueError:
+        return f"{pet_name} schaut dich neugierig an. Erzähl mir mehr! 🐾"
